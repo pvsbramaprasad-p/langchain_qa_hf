@@ -1,0 +1,7 @@
+Artificial intelligence in aerospace is reshaping aircraft design, operations, and space exploration. Machine learning algorithms help optimize flight plans for fuel efficiency and reduced emissions, analyze flight data to predict component fatigue, and recommend proactive maintenance schedules that dramatically lower unscheduled downtime.
+
+Autonomous and semi-autonomous systems are advancing: drones use onboard AI for obstacle avoidance, mission planning, and autonomous inspection of infrastructure such as bridges and runways. In crewed aviation, AI enhances situational awareness with advanced sensor fusion, and augmented autopilot features can reduce pilot workload during routine operations.
+
+AI contributes to design and manufacturing as well. Generative design algorithms propose novel structural geometries that maintain strength while reducing weight. In manufacturing, AI-driven quality inspection identifies micro-defects in composite materials and speeds up certification cycles.
+
+For space missions, autonomy is essential: robotic spacecraft must navigate, perform scientific operations, and adjust mission plans without ground intervention. AI enables onboard decision-making, image analysis of planetary surfaces, and real-time anomaly detection for satellites, making missions more resilient and cost-effective.
