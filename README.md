@@ -18,7 +18,7 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-If you prefer a virtual environment (recommended):
+If you prefer a virtual environment:
 PowerShell:
 ```powershell
 python -m venv .venv
@@ -58,11 +58,6 @@ print(result)
 ```
 
 Note: Ollama usage requires Ollama installed and running if you use `create_ollama_llm`. Replace with another LLM if you don't use Ollama.
-
-## VS Code tips
-- Select the correct Python interpreter: Ctrl+Shift+P → `Python: Select Interpreter`.
-- If imports are flagged by the language server but runtime works, you can add `# type: ignore` to the import line temporarily.
-- Restart VS Code after installing new packages.
 
 ## Add to GitHub (quick)
 ```powershell
@@ -168,3 +163,4 @@ git push -u origin main
 - "Import could not be resolved": ensure packages are installed in the same interpreter VS Code uses.
 - If a package API changed upstream, check package docs and update imports accordingly.
 - For runtime errors with Ollama, ensure the Ollama service is installed and accessible.
+
