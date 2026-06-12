@@ -1,252 +1,181 @@
-# langchain_qna_hf
+# RAG Assistant
 
-A local retrieval-based Q&A system that combines LangChain, HuggingFace embeddings, Chroma vector database, and Ollama for running powerful LLMs locally. Load documents, build a searchable vector DB, and ask questions with context-aware answers.
+A Retrieval-Augmented Generation (RAG) pipeline that answers natural-language
+questions over enterprise documents. Supports `.txt`, `.pdf`, `.docx`, and
+`.pptx` — including **images** (Tesseract OCR) and **embedded videos**
+(Whisper transcription). Features conversation memory and a media-aware
+retriever that surfaces video/image chunks when relevant.
 
-## Features
+## Architecture
 
-- **Multi-format document support**: .txt, .pdf, .docx, .pptx
-- **Local embeddings**: HuggingFace `sentence-transformers/all-MiniLM-L6-v2`
-- **Local LLM**: Ollama (Mistral by default, swap to any Ollama model)
-- **Persistent vector DB**: Chroma with automatic fallback to existing DB
-- **Streaming responses**: Token-by-token output for interactive Q&A
-- **Configurable chunking**: Overlapping chunks for better context retrieval
+```
+./data/  ──► Loaders ──► Whisper (video) ──► Tesseract OCR (images)
+                                                                │
+                                                                ▼
+                                RecursiveCharacterTextSplitter  (800 chars, 200 overlap)
+                                                                │
+                                                                ▼
+                                HuggingFace all-MiniLM-L6-v2  (local embedding)
+                                                                │
+                                                                ▼
+                                                 ChromaDB  (vector store, local)
 
-## Project Structure
-
-- `config.py` — Centralized configuration (model, paths, chunk sizes, supported file types)
-- `utils.py` — Core utility functions for document loading, embedding, and QA pipelines
-- `main.py` — Interactive Q&A command-line interface
-- `data/` — Place your documents here (.txt, .pdf, .docx, .pptx)
-- `db/` — Persisted Chroma vector database
-
-## Configuration
-
-Edit `config.py` to customize:
-
-```python
-DATA_DIR = "./data"                              # Document directory
-DB_DIR = "./db"                                  # Vector DB directory
-OLLAMA_MODEL = "mistral:latest"                  # Change LLM (e.g., "llama3", "phi3")
-EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"  # HuggingFace model
-CHUNK_SIZE = 800                                 # Chunk size for splitting
-CHUNK_OVERLAP = 200                              # Overlap between chunks
-TOP_K = 4                                        # Top K documents to retrieve
+Per question:
+        1. Condense history + question → standalone question (POOLSIDE_MODEL)
+        2. MediaAwareRetriever: semantic search + metadata filter for media
+        3. Answer using context + question (POOLSIDE_MODEL)
 ```
 
-**Supported file types** are configurable via `SUPPORTED_EXTENSIONS` dict in `config.py`.
+## Project structure
 
-## Installation
+- `config.py`          — All settings via environment variables
+- `utils.py`           — Full pipeline logic
+- `main.py`            — CLI entry point (memory-enabled)
+- `api.py`             — FastAPI server (stateless memory)
+- `inspect_db.py`      — ChromaDB query and inspection tool
+- `ChatBot.jsx`        — React chatbot component
+- `requirements.txt`   — Python dependencies
+- `data/`              — Drop documents here
 
-### Prerequisites
-- Python 3.8+
-- Ollama installed and running locally
+## Quick start
 
-### Setup
-
-1. Create and activate a virtual environment (recommended):
-
-**PowerShell:**
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-```
-
-**CMD:**
-```cmd
-python -m venv .venv
-.\.venv\Scripts\activate
-```
-
-2. Install dependencies:
-```bash
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-```
-
-## Usage
-
-### Interactive Q&A
-
-1. Add documents to `./data/` (supports .txt, .pdf, .docx, .pptx)
-2. Run the main script:
+1. Install dependencies
 
 ```bash
+pip install -r requirements.txt
+```
+
+Install OS-level binaries as needed:
+
+```bash
+# macOS
+brew install tesseract ffmpeg
+# Windows: install Tesseract and FFmpeg manually
+```
+
+2. Configure environment variables
+
+```bash
+export POOLSIDE_BASE_URL=https://poolside.com/
+export POOLSIDE_API_KEY=ps-xxxxx
+export POOLSIDE_SSL_VERIFY=false  # only for testing
+```
+
+3. Add documents and run
+
+```bash
+cp *.pdf *.pptx *.docx ./data/
 python main.py
 ```
 
-On first run, the script will:
-- Load and process all documents from `./data/`
-- Split them into overlapping chunks
-- Build a Chroma vector database in `./db/`
-- Initialize the Ollama model
+4. Run the API server
 
-Subsequent runs will load the existing database automatically (delete `./db/` and rerun to re-ingest).
-
-3. Interactive prompt appears — ask questions:
-```
-Ask a question: What is AI in healthcare?
+```bash
+uvicorn api:app --host 0.0.0.0 --port 8000 --reload
+# Swagger UI → http://localhost:8000/docs
 ```
 
-Type `exit` or Ctrl+C to quit.
+## Conversation memory
 
-### Utility Functions
+Memory is stateless on the server — the client sends the full history with each
+request. The history plus new question are rewritten into a standalone question
+before retrieval to keep multi-turn retrieval quality high. In the CLI type
+`clear` to reset the session history.
 
-Use these in Python scripts or REPL:
+## Media-aware retrieval
 
-```python
-from utils import (
-    load_documents,
-    split_documents,
-    build_or_load_vector_db,
-    create_ollama_llm,
-    create_qa_chain,
-)
+A plain semantic search can miss relevant video/image chunks. The
+`MediaAwareRetriever` runs a metadata-filtered top-up alongside semantic search
+when the query contains keywords like `video`, `transcript`, `image`,
+`diagram`, etc., guaranteeing media chunks appear in the context window.
 
-# Load documents
-docs = load_documents("./data")
+## Inspect and query ChromaDB
 
-# Split into chunks
-chunks = split_documents(docs)
+```bash
+# Verify video transcripts and image OCR chunks are indexed
+python inspect_db.py --verify
 
-# Build or load vector DB
-vectordb = build_or_load_vector_db(documents=chunks)
+# Overall summary — counts by file_type and source
+python inspect_db.py
 
-# Create LLM and QA chain
-llm = create_ollama_llm("mistral:latest")
-qa_chain = create_qa_chain(llm, vectordb, k=4)
+# Show all video transcript chunks
+python inspect_db.py --type pptx_video
 
-# Ask a question
-result = qa_chain.invoke("Your question here")
-print(result)
+# Show image OCR chunks from a specific file
+python inspect_db.py --type pptx_image --file onboarding.pptx
+
+# Semantic search — see what the retriever would find
+python inspect_db.py --search "summary of the video"
+python inspect_db.py --search "workflow steps" --n 10
+
+# Force search within a content type
+python inspect_db.py --search "onboarding steps" --type pptx_video
+
+# Metadata filter queries
+python inspect_db.py --query "file_type=pptx_video"
+python inspect_db.py --query "file_type=pptx_image AND pptx_name=onboarding.pptx"
+python inspect_db.py --query "content_type=video_transcript"
 ```
 
-### Supported Document Formats
+## Postman testing
 
-| Format | Loader | Extension |
-|--------|--------|-----------|
-| Plain text | TextLoader | .txt |
-| PDF | PyPDFLoader | .pdf |
-| Word documents | Docx2txtLoader | .docx |
-| PowerPoint | UnstructuredPowerPointLoader | .pptx |
+Non-streaming (full JSON):
 
-To add new formats, update `SUPPORTED_EXTENSIONS` in `config.py` and `_LOADER_MAP` in `utils.py`.
-from utils import create_ollama_llm, create_qa_chain
-llm = create_ollama_llm("mistral:latest")
-chain = create_qa_chain(llm, vectordb, k=4)
-
-# run (example depends on your chain interface; if chain is a Runnable-style object):
-result = chain.invoke({"question": "What is X?"})  # or use chain.run / chain(...) depending on implementation
-print(result)
+```
+POST http://localhost:8000/chat
+Content-Type: application/json
+{ "question": "What is the authentication workflow?" }
 ```
 
-Note: Ollama usage requires Ollama installed and running if you use `create_ollama_llm`. Replace with another LLM if you don't use Ollama.
+Follow-up with history:
 
-## VS Code tips
-- Select the correct Python interpreter: Ctrl+Shift+P → `Python: Select Interpreter`.
-- If imports are flagged by the language server but runtime works, you can add `# type: ignore` to the import line temporarily.
-- Restart VS Code after installing new packages.
-
-## Add to GitHub
-```powershell
-git init
-git add .
-git commit -m "Initial commit"
-git branch -M main
-# using GitHub CLI:
-gh auth login
-gh repo create YOUR_USER/langchain_qna_hf --public --source=. --remote=origin --push
-# OR add remote and push:
-git remote add origin https://github.com/YOUR_USER/langchain_qna_hf.git
-git push -u origin main
+```
+POST http://localhost:8000/chat
+{
+        "question": "Can you explain that in simpler terms?",
+        "chat_history": [
+                { "role": "user",      "content": "What is the authentication workflow?" },
+                { "role": "assistant", "content": "It uses OAuth with the client ID..." }
+        ]
+}
 ```
 
-## Troubleshooting
-- "Import could not be resolved": ensure packages are installed in the same interpreter VS Code uses.
-- If a package API changed upstream, check package docs and update imports accordingly.
-- For runtime errors with Ollama, ensure the Ollama service is installed and accessible.
+Streaming (SSE):
 
-If you'd like, I can add a small demo script (e.g., `scripts/demo.py`) and a more detailed CI/workflow.// filepath: c:\Users\ram_p\hands-on\langchain_qna_hf\README.md
-# langchain_qna_hf
-
-Small demo project that builds a local vector DB from text files and runs a retrieval-based QA chain (uses LangChain + HuggingFace embeddings + Chroma). Utilities live in `utils.py`.
-
-## Contents
-- utils.py — helper functions:
-  - load_documents(path="./data")
-  - split_documents(documents, chunk_size=800, chunk_overlap=200)
-  - build_vector_db(documents, persist_directory="./db")
-  - create_ollama_llm(model_name="mistral:latest")
-  - create_qa_chain(llm, vectordb, k=4)
-
-## Requirements
-Install from the provided requirements file:
-PowerShell / CMD:
-```powershell
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+```
+POST http://localhost:8000/chat/stream
+Content-Type: application/json
+{ "question": "Summarise the video transcript" }
 ```
 
-If you prefer a virtual environment (recommended):
-PowerShell:
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+## Environment variables
+
+| Variable | Default | Description |
+|---|---|---|
+| `POOLSIDE_BASE_URL` | _(required)_ | Enterprise Poolside URL |
+| `POOLSIDE_API_KEY`  | _(required)_ | ps-xxxxx token |
+| `POOLSIDE_MODEL`    | malibu | Chat model |
+| `POOLSIDE_SSL_VERIFY` | true | Set to `false` for internal CA (testing) |
+| `VECTOR_STORE`      | chroma | Vector store |
+| `IMAGE_BACKEND`     | ocr | `ocr`, `vision_llm`, or `skip` |
+| `WHISPER_MODEL`     | base | `tiny/base/small/medium/large` |
+| `TOP_K`             | 4 | Chunks retrieved per question |
+| `CHUNK_SIZE`        | 800 | Characters per chunk |
+
+## Supported content
+
+| Content | File | Tool |
+|---|---:|---|
+| Slide text | `.pptx` | UnstructuredPowerPointLoader |
+| Embedded video audio | `.pptx` | Whisper |
+| Embedded images | `.pptx` | Tesseract OCR |
+| Page text | `.pdf` | PyPDFLoader |
+| Embedded images | `.pdf` | PyMuPDF + Tesseract |
+| Body text | `.docx` | Docx2txtLoader |
+| Plain text | `.txt` | TextLoader |
+
+## Re-indexing
+
+```bash
+rm -rf ./db && python main.py  # rebuild ChromaDB
 ```
-CMD:
-```cmd
-python -m venv .venv
-.\.venv\Scripts\activate
-python -m pip install -r requirements.txt
-```
-
-## Quick start (example)
-1. Put plain `.txt` files into `./data/`.
-2. Build the vector DB (run a small script or use REPL):
-
-Python REPL example:
-```python
-from utils import load_documents, split_documents, build_vector_db
-docs = load_documents("./data")
-chunks = split_documents(docs)
-vectordb = build_vector_db(chunks, persist_directory="./db")
-print("DB ready:", vectordb)
-```
-
-3. Create an LLM and QA chain:
-```python
-from utils import create_ollama_llm, create_qa_chain
-llm = create_ollama_llm("mistral:latest")
-chain = create_qa_chain(llm, vectordb, k=4)
-
-# run (example depends on your chain interface; if chain is a Runnable-style object):
-result = chain.invoke({"question": "What is X?"})  # or use chain.run / chain(...) depending on implementation
-print(result)
-```
-
-Note: Ollama usage requires Ollama installed and running if you use `create_ollama_llm`. Replace with another LLM if you don't use Ollama.
-
-## VS Code tips
-- Select the correct Python interpreter: Ctrl+Shift+P → `Python: Select Interpreter`.
-- If imports are flagged by the language server but runtime works, you can add `# type: ignore` to the import line temporarily.
-- Restart VS Code after installing new packages.
-
-## Add to GitHub
-```powershell
-git init
-git add .
-git commit -m "Initial commit"
-git branch -M main
-# using GitHub CLI:
-gh auth login
-gh repo create YOUR_USER/langchain_qna_hf --public --source=. --remote=origin --push
-# OR add remote and push:
-git remote add origin https://github.com/YOUR_USER/langchain_qna_hf.git
-git push -u origin main
-```
-
-## Troubleshooting
-- "Import could not be resolved": ensure packages are installed in the same interpreter VS Code uses.
-- If a package API changed upstream, check package docs and update imports accordingly.
-- For runtime errors with Ollama, ensure the Ollama service is installed and accessible.

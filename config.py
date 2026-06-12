@@ -1,21 +1,51 @@
+# =============================================================================
 # config.py
-# Central configuration — change model, paths, and tuning params here only.
+# All runtime settings in one place. Every value reads from an environment
+# variable first, so the same code runs on a laptop and in production.
+# =============================================================================
 
-DATA_DIR = "./data"
-DB_DIR = "./db"
+import os
+from dotenv import load_dotenv
 
-OLLAMA_MODEL = "mistral:latest"         # swap to "llama3", "phi3", "qwen", etc.
+load_dotenv()
+
+# ---------------------------------------------------------------------------
+# Paths
+# ---------------------------------------------------------------------------
+DATA_DIR = os.getenv("DATA_DIR", "./data")   # source documents
+DB_DIR   = os.getenv("DB_DIR", "./db")       # vector DB persistence folder
+
+# ---------------------------------------------------------------------------
+# Poolside LLM — used for chat (Malibu)
+# ---------------------------------------------------------------------------
+POOLSIDE_BASE_URL = os.getenv("POOLSIDE_BASE_URL", "")
+POOLSIDE_API_KEY  = os.getenv("POOLSIDE_API_KEY", "")
+POOLSIDE_MODEL    = os.getenv("POOLSIDE_MODEL", "malibu")
+VISION_MODEL      = os.getenv("VISION_MODEL", "malibu")
+
+# SSL verification (disable only for local testing)
+POOLSIDE_SSL_VERIFY = os.getenv("POOLSIDE_SSL_VERIFY", "true").lower() != "false"
+
+# ---------------------------------------------------------------------------
+# Vector store
+# ---------------------------------------------------------------------------
+VECTOR_STORE = os.getenv("VECTOR_STORE", "chroma")
+
+# ---------------------------------------------------------------------------
+# Embeddings & retrieval
+# ---------------------------------------------------------------------------
 EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+CHUNK_SIZE      = int(os.getenv("CHUNK_SIZE", "800"))
+CHUNK_OVERLAP   = int(os.getenv("CHUNK_OVERLAP", "200"))
+TOP_K           = int(os.getenv("TOP_K", "4"))
 
-CHUNK_SIZE = 800
-CHUNK_OVERLAP = 200
-TOP_K = 4                               # number of chunks retrieved per query
+# ---------------------------------------------------------------------------
+# Video transcription (Whisper)
+# ---------------------------------------------------------------------------
+WHISPER_MODEL = os.getenv("WHISPER_MODEL", "base")
 
-# Supported file extensions and their LangChain loader class names.
-# To add a new format, register it here — no other file needs to change.
-SUPPORTED_EXTENSIONS = {
-    ".txt":  "TextLoader",
-    ".pdf":  "PyPDFLoader",
-    ".docx": "Docx2txtLoader",
-    ".pptx": "UnstructuredPowerPointLoader",
-}
+# ---------------------------------------------------------------------------
+# Image processing
+# ---------------------------------------------------------------------------
+IMAGE_BACKEND  = os.getenv("IMAGE_BACKEND", "ocr")
+IMAGE_MIN_SIZE = int(os.getenv("IMAGE_MIN_SIZE", "100"))
